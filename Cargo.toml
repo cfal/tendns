@@ -35,9 +35,9 @@ base64 = "0.22"
 bytes = { version = "1.12", optional = true }
 clap = { version = "4.6", features = ["derive"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
-hickory-proto = { git = "https://github.com/cfal/hickory-dns", rev = "496f19e9a1011f34c4c1b048ed7d2124c8f4e48f" }
-hickory-resolver = { git = "https://github.com/cfal/hickory-dns", rev = "496f19e9a1011f34c4c1b048ed7d2124c8f4e48f", default-features = false, features = ["tokio", "https-aws-lc-rs", "webpki-roots"], optional = true }
-hickory-server = { git = "https://github.com/cfal/hickory-dns", rev = "496f19e9a1011f34c4c1b048ed7d2124c8f4e48f", default-features = false, optional = true }
+hickory-proto = { git = "https://github.com/cfal/hickory-dns", rev = "9104a1ce84438b819a55b92f82d3ae7599e0edaa" }
+hickory-resolver = { git = "https://github.com/cfal/hickory-dns", rev = "9104a1ce84438b819a55b92f82d3ae7599e0edaa", default-features = false, features = ["tokio", "https-aws-lc-rs", "webpki-roots"], optional = true }
+hickory-server = { git = "https://github.com/cfal/hickory-dns", rev = "9104a1ce84438b819a55b92f82d3ae7599e0edaa", default-features = false, optional = true }
 humantime = { version = "2.4", optional = true }
 http = { version = "1.5", optional = true }
 http-body-util = { version = "0.1", optional = true }
