@@ -1,6 +1,6 @@
 # tendns
 
-> This Shoes branch pins [Hickory 0.27.0-alpha.1](https://github.com/cfal/hickory-dns/commit/690ea9e2b906dd6d70613942d67b2a688acd7662).
+> This Shoes branch pins [Hickory 0.27.0-alpha.1](https://github.com/cfal/hickory-dns/commit/496f19e9a1011f34c4c1b048ed7d2124c8f4e48f).
 > Install the CLI from this checkout with `cargo install --locked --path .`.
 > The crates.io release uses Hickory 0.26. Embedders using the fork should
 > pin this repository by Git revision and use the same Hickory source.
