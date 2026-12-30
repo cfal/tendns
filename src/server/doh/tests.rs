@@ -90,8 +90,8 @@ fn json_question_parses_types_and_dnssec_flags() {
             .collect()
     };
     let query = json_query(&params("name=EXAMPLE.com&type=28&do=1&cd=true")).unwrap();
-    assert_eq!(query.queries[0].query_type(), RecordType::AAAA);
-    assert_eq!(query.queries[0].name().to_ascii(), "example.com.");
+    assert_eq!(query.queries[0].query_type, RecordType::AAAA);
+    assert_eq!(query.queries[0].name.to_ascii(), "example.com.");
     assert!(query.metadata.checking_disabled);
     assert!(query.edns.unwrap().flags().dnssec_ok);
     for value in [
@@ -116,18 +116,17 @@ fn json_question_accepts_dns_names_beyond_hostnames() {
     ] {
         let params = [("name".into(), name.into()), ("type".into(), kind.into())].into();
         let query = json_query(&params).unwrap();
-        assert_eq!(query.queries[0].name().to_ascii(), expected);
-        assert_eq!(query.queries[0].query_type().to_string(), kind);
-        assert!(query.queries[0].name().is_fqdn());
+        assert_eq!(query.queries[0].name.to_ascii(), expected);
+        assert_eq!(query.queries[0].query_type.to_string(), kind);
+        assert!(query.queries[0].name.is_fqdn());
     }
 }
 
 #[test]
 fn json_txt_preserves_binary_octets_and_character_string_boundaries() {
-    let data = RData::TXT(hickory_proto::rr::rdata::TXT::from_bytes(vec![
-        b"a\"b\\c",
-        &[0, 255],
-    ]));
+    let data = RData::TXT(
+        hickory_proto::rr::rdata::TXT::new([&b"a\"b\\c"[..], &[0, 255]].into_iter()).unwrap(),
+    );
     assert_eq!(json_record_data(&data).unwrap(), r#""a\"b\\c" "\000\255""#);
 }
 
@@ -216,7 +215,9 @@ async fn http_uses_the_existing_resolver_without_udp_truncation_or_auth_bypass()
             response.answers.push(Record::from_rdata(
                 canonical_name("public.test").unwrap(),
                 42,
-                hickory_proto::rr::RData::TXT(TXT::new(vec!["x".repeat(200); 6])),
+                hickory_proto::rr::RData::TXT(
+                    TXT::new(std::iter::repeat_n(vec![b'x'; 200], 6)).unwrap(),
+                ),
             ));
             response.additionals.push(Record::from_rdata(
                 canonical_name("extra.test").unwrap(),
@@ -300,7 +301,7 @@ async fn http_uses_the_existing_resolver_without_udp_truncation_or_auth_bypass()
     }
     let mut query = Message::query();
     query.metadata.id = 42;
-    query.queries.push(Query::query(
+    query.queries.push(Query::new(
         canonical_name("public.test").unwrap(),
         RecordType::TXT,
     ));

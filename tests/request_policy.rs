@@ -13,7 +13,7 @@ use tendns::{
 fn request() -> Message {
     let mut request = Message::query();
     request.metadata.id = 1234;
-    request.queries.push(Query::query(
+    request.queries.push(Query::new(
         canonical_name("example.com").unwrap(),
         RecordType::A,
     ));
@@ -25,7 +25,7 @@ fn request_validation_rejects_unsupported_operations_and_signatures() {
     assert_eq!(validate_request(&request()), None);
     for kind in [RecordType::AXFR, RecordType::IXFR] {
         let mut request = request();
-        request.queries[0].set_query_type(kind);
+        request.queries[0].query_type = kind;
         assert_eq!(validate_request(&request), Some(ResponseCode::Refused));
     }
     let mut empty = request();
@@ -38,7 +38,7 @@ fn request_validation_rejects_unsupported_operations_and_signatures() {
     update.metadata.op_code = OpCode::Update;
     assert_eq!(validate_request(&update), Some(ResponseCode::NotImp));
     let mut non_internet = request();
-    non_internet.queries[0].set_query_class(DNSClass::CH);
+    non_internet.queries[0].query_class = DNSClass::CH;
     assert_eq!(validate_request(&non_internet), Some(ResponseCode::Refused));
     let mut signed = request();
     signed.signature = Some(Box::new(Record::from_rdata(

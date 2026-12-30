@@ -79,7 +79,7 @@ async fn generated_key_and_txt_work_through_the_server_process_and_sigterm() {
         let request = Message::from_vec(&bytes[..len]).unwrap();
         assert_eq!(
             request.queries,
-            vec![Query::query(
+            vec![Query::new(
                 canonical_name("example.com").unwrap(),
                 RecordType::TXT
             )]
@@ -89,9 +89,7 @@ async fn generated_key_and_txt_work_through_the_server_process_and_sigterm() {
         response.answers.push(Record::from_rdata(
             canonical_name("example.com").unwrap(),
             60,
-            RData::TXT(TXT::from_bytes(
-                value.trim().as_bytes().chunks(20).collect(),
-            )),
+            RData::TXT(TXT::new(value.trim().as_bytes().chunks(20)).unwrap()),
         ));
         publisher_socket
             .send_to(&response.to_vec().unwrap(), peer)
@@ -121,7 +119,7 @@ async fn generated_key_and_txt_work_through_the_server_process_and_sigterm() {
         .unwrap();
     let mut request = Message::query();
     request.metadata.id = 1234;
-    request.queries.push(Query::query(
+    request.queries.push(Query::new(
         canonical_name("nas.example.com").unwrap(),
         RecordType::A,
     ));

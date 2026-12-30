@@ -226,7 +226,7 @@ There are two entry points, serving different callers:
 
 Packet-serving callers should apply `resolver::validate_request` first. It checks
 opcode Query, exactly one question, IN class, no AXFR/IXFR, EDNS version zero,
-and an empty `Message::signature`. Hickory 0.26.3 populates that field from wire
+and an empty `Message::signature`. Hickory 0.27.0-alpha.1 populates that field from wire
 TSIG only with its DNSSEC feature enabled. Neither tendns build enables that
 feature; unless the host's dependency graph does, decoded TSIG remains in
 additionals and is not refused by this check. The validator also does not check

@@ -1,5 +1,6 @@
 [package]
 name = "tendns"
+publish = false # This branch uses a pinned, unreleased Hickory revision.
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.99.1"
@@ -15,7 +16,7 @@ include = ["src/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "DESIG
 default = ["cli"]
 cli = [
     "dep:bytes", "dep:clap", "dep:hickory-resolver", "dep:hickory-server",
-    "dep:humantime", "dep:http", "dep:http-body-util", "dep:hyper",
+    "dep:futures-util", "dep:humantime", "dep:http", "dep:http-body-util", "dep:hyper",
     "dep:hyper-util", "dep:reqwest", "dep:rustls", "dep:serde",
     "dep:serde_json", "dep:tokio-rustls", "dep:toml", "dep:url",
     "tokio/macros", "tokio/rt-multi-thread", "tokio/net", "tokio/signal", "tokio/io-util",
@@ -33,9 +34,10 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 base64 = "0.22"
 bytes = { version = "1.12", optional = true }
 clap = { version = "4.6", features = ["derive"], optional = true }
-hickory-proto = "0.26.3"
-hickory-resolver = { version = "0.26.3", default-features = false, features = ["tokio", "https-aws-lc-rs", "webpki-roots"], optional = true }
-hickory-server = { version = "0.26.3", default-features = false, optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+hickory-proto = { git = "https://github.com/cfal/hickory-dns", rev = "39506150e467a4cb3bead716e9be15c050851603" }
+hickory-resolver = { git = "https://github.com/cfal/hickory-dns", rev = "39506150e467a4cb3bead716e9be15c050851603", default-features = false, features = ["tokio", "https-aws-lc-rs", "webpki-roots"], optional = true }
+hickory-server = { git = "https://github.com/cfal/hickory-dns", rev = "39506150e467a4cb3bead716e9be15c050851603", default-features = false, optional = true }
 humantime = { version = "2.4", optional = true }
 http = { version = "1.5", optional = true }
 http-body-util = { version = "0.1", optional = true }

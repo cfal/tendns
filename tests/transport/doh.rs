@@ -1,6 +1,5 @@
 use super::*;
 use bytes::Bytes;
-use hickory_resolver::TlsConfig;
 use rustls::{
     RootCertStore,
     pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
@@ -21,15 +20,14 @@ async fn doh_server(
     endpoint: &'static str,
 ) -> (
     Upstream,
-    TlsConfig,
+    rustls::ClientConfig,
     tokio::sync::oneshot::Sender<()>,
     tokio::task::JoinHandle<()>,
 ) {
     let cert = rcgen::generate_simple_self_signed(vec!["dns.test".into()]).unwrap();
     let mut roots = RootCertStore::empty();
     roots.add(cert.cert.der().clone()).unwrap();
-    let mut tls = TlsConfig::new().unwrap();
-    tls.config = rustls::ClientConfig::builder()
+    let tls = rustls::ClientConfig::builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
@@ -73,12 +71,12 @@ async fn doh_server(
                     let query = Message::from_vec(&bytes).unwrap();
                     let mut answer = response(&query);
                     answer.answers.push(Record::from_rdata(
-                        query.queries[0].name().clone(),
+                        query.queries[0].name.clone(),
                         60,
                         RData::A(A("192.0.2.99".parse().unwrap())),
                     ));
                     if matches!(mode, DohReply::WrongQuestion) {
-                        answer.queries[0].set_name(canonical_name("different.test").unwrap());
+                        answer.queries[0].name = canonical_name("different.test").unwrap();
                     }
                     let reply = http::Response::builder()
                         .status(if matches!(mode, DohReply::HttpError) {

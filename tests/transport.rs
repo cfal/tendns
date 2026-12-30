@@ -16,7 +16,10 @@ use hickory_proto::{
         rdata::{A, SOA, TXT},
     },
 };
-use hickory_server::Server;
+use hickory_server::{
+    Server,
+    server::{Tcp, Udp},
+};
 use tendns::{
     config::{Config, Upstream},
     names::canonical_name,
@@ -36,7 +39,7 @@ fn query(name: &str, kind: RecordType) -> Message {
     query.metadata.recursion_desired = true;
     query
         .queries
-        .push(Query::query(canonical_name(name).unwrap(), kind));
+        .push(Query::new(canonical_name(name).unwrap(), kind));
     query
 }
 
@@ -100,7 +103,7 @@ async fn plain_upstream_retries_truncated_udp_and_reconnects_closed_tcp() {
             let mut reply = response(&query);
             reply.metadata.authentic_data = true;
             reply.answers.push(Record::from_rdata(
-                query.queries[0].name().clone(),
+                query.queries[0].name.clone(),
                 123,
                 RData::A(A("192.0.2.42".parse().unwrap())),
             ));
@@ -185,7 +188,7 @@ async fn upstream_failover_uses_the_next_configured_resolver() {
                 answer.metadata.response_code = ResponseCode::ServFail;
             } else {
                 answer.answers.push(Record::from_rdata(
-                    question.queries[0].name().clone(),
+                    question.queries[0].name.clone(),
                     60,
                     RData::A(A("192.0.2.11".parse().unwrap())),
                 ));
@@ -217,9 +220,9 @@ impl Exchange for LargeAnswer {
         let mut response = response(&query);
         for i in 0..20 {
             response.answers.push(Record::from_rdata(
-                query.queries[0].name().clone(),
+                query.queries[0].name.clone(),
                 60,
-                RData::TXT(TXT::new(vec![format!("{i:03}{}", "x".repeat(197))])),
+                RData::TXT(TXT::try_from(format!("{i:03}{}", "x".repeat(197))).unwrap()),
             ));
         }
         Ok(response)
@@ -230,7 +233,7 @@ impl Exchange for LargeAnswer {
 async fn listeners_support_udp_tcp_edns_truncation_and_shutdown() {
     let config = Config::parse("hex_zones = ['hex.test']").unwrap();
     let resolver = Arc::new(Resolver::new(config.policy, Arc::new(LargeAnswer)));
-    let mut server = Server::new(Handler::new(resolver, 8, Duration::from_secs(2)));
+    let mut server = Server::builder(Handler::new(resolver, 8, Duration::from_secs(2))).build();
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let address = localhost(listener.local_addr().unwrap().port());
     let udp = UdpSocket::bind(SocketAddr::new(
@@ -239,8 +242,8 @@ async fn listeners_support_udp_tcp_edns_truncation_and_shutdown() {
     ))
     .await
     .unwrap();
-    server.register_socket(udp);
-    server.register_listener(listener, Duration::from_secs(2), 8);
+    server.register(Udp::new(udp));
+    server.register(Tcp::new(listener).stream_timeout(Some(Duration::from_secs(2))));
     let cancellation = server.shutdown_token().clone();
     let task = tokio::spawn(async move {
         server.block_until_done().await.unwrap();
@@ -293,7 +296,7 @@ async fn listeners_support_udp_tcp_edns_truncation_and_shutdown() {
         ResponseCode::FormErr
     );
     let mut invalid = query("example.com", RecordType::A);
-    invalid.queries[0].set_query_class(hickory_proto::rr::DNSClass::CH);
+    invalid.queries[0].query_class = hickory_proto::rr::DNSClass::CH;
     tcp_write(&mut stream, &invalid).await;
     assert_eq!(
         tcp_read(&mut stream).await.metadata.response_code,
@@ -343,7 +346,7 @@ async fn encrypted_txt_resolves_through_real_dns_listeners() {
         let question = Message::from_vec(&bytes[..len]).unwrap();
         assert_eq!(
             question.queries,
-            vec![Query::query(
+            vec![Query::new(
                 canonical_name("example.com").unwrap(),
                 RecordType::TXT
             )]
@@ -352,7 +355,7 @@ async fn encrypted_txt_resolves_through_real_dns_listeners() {
         answer.answers.push(Record::from_rdata(
             canonical_name("example.com").unwrap(),
             60,
-            RData::TXT(TXT::from_bytes(value.as_bytes().chunks(20).collect())),
+            RData::TXT(TXT::new(value.as_bytes().chunks(20)).unwrap()),
         ));
         upstream_socket
             .send_to(&answer.to_vec().unwrap(), peer)
@@ -361,18 +364,18 @@ async fn encrypted_txt_resolves_through_real_dns_listeners() {
     });
     let forwarder = Arc::new(Forwarder::new(&config.upstreams, Duration::from_secs(2)).unwrap());
     let resolver = Arc::new(Resolver::new(config.policy, forwarder));
-    let mut server = Server::new(Handler::new(resolver, 8, Duration::from_secs(3)));
+    let mut server = Server::builder(Handler::new(resolver, 8, Duration::from_secs(3))).build();
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let address = localhost(listener.local_addr().unwrap().port());
-    server.register_socket(
+    server.register(Udp::new(
         UdpSocket::bind(SocketAddr::new(
             Ipv4Addr::UNSPECIFIED.into(),
             address.port(),
         ))
         .await
         .unwrap(),
-    );
-    server.register_listener(listener, Duration::from_secs(2), 8);
+    ));
+    server.register(Tcp::new(listener).stream_timeout(Some(Duration::from_secs(2))));
     let cancellation = server.shutdown_token().clone();
     let task = tokio::spawn(async move {
         server.block_until_done().await.unwrap();
@@ -419,13 +422,11 @@ struct BlockedUpstream {
 #[async_trait::async_trait]
 impl Exchange for BlockedUpstream {
     async fn exchange(&self, query: Message) -> anyhow::Result<Message> {
-        self.entered
-            .send(query.queries[0].name().to_ascii())
-            .unwrap();
+        self.entered.send(query.queries[0].name.to_ascii()).unwrap();
         self.release.acquire().await.unwrap().forget();
         let mut answer = response(&query);
         answer.answers.push(Record::from_rdata(
-            query.queries[0].name().clone(),
+            query.queries[0].name.clone(),
             60,
             RData::A(A("192.0.2.1".parse().unwrap())),
         ));
@@ -439,10 +440,10 @@ async fn guarded_listener(
 ) -> (Server<Handler>, SocketAddr) {
     let config = Config::parse("").unwrap();
     let resolver = Arc::new(Resolver::new(config.policy, upstream));
-    let mut server = Server::new(Handler::new(resolver, 1, request_timeout));
+    let mut server = Server::builder(Handler::new(resolver, 1, request_timeout)).build();
     let listener = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let address = localhost(listener.local_addr().unwrap().port());
-    server.register_listener(listener, Duration::from_secs(5), 8);
+    server.register(Tcp::new(listener).stream_timeout(Some(Duration::from_secs(5))));
     (server, address)
 }
 

@@ -1,5 +1,10 @@
 # tendns
 
+> This Shoes branch pins [Hickory 0.27.0-alpha.1](https://github.com/cfal/hickory-dns/commit/39506150e467a4cb3bead716e9be15c050851603).
+> Install the CLI from this checkout with `cargo install --locked --path .`.
+> The crates.io release uses Hickory 0.26. Embedders using the fork should
+> pin this repository by Git revision and use the same Hickory source.
+
 A Rust library and DNS forwarder for dynamic discovery through encrypted DNS TXT
 records. Use public subdomain names for recognizable endpoints and tracking, or
 hide child labels inside a parent's encrypted publication. Both modes encrypt
@@ -21,13 +26,13 @@ HTTP/HTTPS listeners and DoH upstreams. Built on Hickory DNS. MIT licensed.
 
 ```toml
 [dependencies]
-tendns = { version = "0.2", default-features = false }
+tendns = { git = "https://github.com/cfal/tendns", branch = "shoes/hickory-main-20261230", default-features = false }
 ```
 
 The library-only build contains the protocol, validated `Policy`, `Resolver`, and
 `Exchange` transport interface. It does not include the CLI, TOML parser, DNS/HTTP
 servers, Cloudflare client, or built-in network forwarder. The default `cli`
-feature enables all standalone functionality, including `cargo install tendns`.
+feature enables all standalone functionality.
 Both builds require Rust 1.99.1 or newer and a C toolchain for AWS-LC. Async use
 requires a Tokio runtime with its time driver enabled. Use the re-exported
 `tendns::hickory_proto` types to avoid mismatched Hickory crate versions.

@@ -40,7 +40,7 @@ fn wire_query(kind: RecordType) -> Vec<u8> {
     let mut request = Message::query();
     request.metadata.id = 1234;
     request.metadata.recursion_desired = true;
-    request.queries.push(Query::query(
+    request.queries.push(Query::new(
         canonical_name("c0000201.hex.test").unwrap(),
         kind,
     ));

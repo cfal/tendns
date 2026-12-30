@@ -40,9 +40,9 @@ pub fn entry_name(owner: &Name, subdomain: &str) -> Result<Name> {
         return Ok(owner.clone());
     }
     validate_label(subdomain)?;
-    Ok(Name::from_ascii(subdomain)?
-        .append_domain(owner)?
-        .to_lowercase())
+    let mut entry = Name::from_ascii(subdomain)?.append_name(owner)?;
+    entry.set_fqdn(true);
+    Ok(entry.to_lowercase())
 }
 
 /// Lowercase uncompressed wire labels plus a final root zero, used for key/AAD binding.

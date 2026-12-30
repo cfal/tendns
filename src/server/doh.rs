@@ -480,7 +480,7 @@ fn json_query(params: &std::collections::HashMap<String, String>) -> Result<Mess
     let mut query = Message::query();
     query.metadata.recursion_desired = true;
     query.metadata.checking_disabled = boolean("cd")?;
-    query.queries.push(Query::query(name, kind));
+    query.queries.push(Query::new(name, kind));
     let mut edns = Edns::new();
     edns.set_dnssec_ok(boolean("do")?).set_max_payload(1232);
     query.edns = Some(edns);
@@ -565,7 +565,7 @@ fn json_answer(message: &Message) -> Result<Value> {
         "Status": u16::from(flags.response_code), "TC": flags.truncation,
         "RD": flags.recursion_desired, "RA": flags.recursion_available,
         "AD": flags.authentic_data, "CD": flags.checking_disabled,
-        "Question": message.queries.iter().map(|query| json!({"name": query.name().to_ascii(), "type": u16::from(query.query_type())})).collect::<Vec<_>>(),
+        "Question": message.queries.iter().map(|query| json!({"name": query.name.to_ascii(), "type": u16::from(query.query_type)})).collect::<Vec<_>>(),
         "Answer": records(&message.answers)?, "Authority": records(&message.authorities)?,
         "Additional": records(&message.additionals)?,
     }))

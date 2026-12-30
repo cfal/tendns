@@ -68,10 +68,7 @@ impl Exchange for Mock {
     }
 
     async fn exchange(&self, query: Message) -> Result<Message> {
-        let key = (
-            query.queries[0].name().clone(),
-            query.queries[0].query_type(),
-        );
+        let key = (query.queries[0].name.clone(), query.queries[0].query_type);
         self.calls.lock().unwrap().push(key.clone());
         let gate = self.gate.lock().unwrap().clone();
         if let Some(gate) = gate {
@@ -118,7 +115,7 @@ fn query(name: &str, kind: RecordType) -> Message {
     message.metadata.recursion_desired = true;
     message
         .queries
-        .push(Query::query(canonical_name(name).unwrap(), kind));
+        .push(Query::new(canonical_name(name).unwrap(), kind));
     message
 }
 
@@ -153,7 +150,7 @@ fn txt(config: &Policy, owner: &str, publication: &Publication, ttl: u32) -> Rec
     Record::from_rdata(
         name,
         ttl,
-        RData::TXT(TXT::from_bytes(encoded.as_bytes().chunks(3).collect())),
+        RData::TXT(TXT::new(encoded.as_bytes().chunks(3)).unwrap()),
     )
 }
 
@@ -194,11 +191,11 @@ async fn parent_first_hidden_names_and_type_precedence() {
     ));
     mock.set("nas.example.com", RecordType::TXT, direct);
     let mut question = query("nas.example.com", RecordType::A);
-    question.queries[0].set_name(Name::from_ascii("NaS.Example.COM.").unwrap());
+    question.queries[0].name = Name::from_ascii("NaS.Example.COM.").unwrap();
     let result = resolver.answer(question.clone()).await.unwrap();
     assert_eq!(
-        result.queries[0].name().to_ascii(),
-        question.queries[0].name().to_ascii()
+        result.queries[0].name.to_ascii(),
+        question.queries[0].name.to_ascii()
     );
     assert_eq!(
         result.answers[0].data,
@@ -279,7 +276,7 @@ async fn parent_errors_never_leak_child_queries() {
             parent.answers.push(Record::from_rdata(
                 canonical_name("example.com").unwrap(),
                 60,
-                RData::TXT(TXT::new(vec![value.into()])),
+                RData::TXT(TXT::try_from(value.to_owned()).unwrap()),
             ));
             mock.set("example.com", RecordType::TXT, parent);
         }
@@ -377,7 +374,7 @@ async fn invalid_sibling_value_is_not_a_confirmed_hidden_name_miss() {
     answer.answers.push(Record::from_rdata(
         canonical_name("example.com").unwrap(),
         60,
-        RData::TXT(TXT::new(vec!["td1.invalid".into()])),
+        RData::TXT(TXT::try_from("td1.invalid".to_owned()).unwrap()),
     ));
     mock.set("example.com", RecordType::TXT, answer);
     assert!(
@@ -481,10 +478,9 @@ async fn programmatic_private_questions_normalize_relative_names() {
     for owner in ["NAS.EXAMPLE.COM", "DIRECT.EXAMPLE.COM"] {
         for with_deadline in [false, true] {
             let mut request = Message::query();
-            request.queries.push(Query::query(
-                Name::from_ascii(owner).unwrap(),
-                RecordType::A,
-            ));
+            request
+                .queries
+                .push(Query::new(Name::from_ascii(owner).unwrap(), RecordType::A));
             let result = if with_deadline {
                 resolver
                     .answer_with_deadline(
@@ -525,18 +521,18 @@ async fn unclaimed_programmatic_questions_keep_their_relative_name() {
     let mut request = Message::query();
     request
         .queries
-        .push(Query::query(name.clone(), RecordType::A));
+        .push(Query::new(name.clone(), RecordType::A));
     let result = resolver.answer(request).await.unwrap();
     assert_eq!(mock.calls(), vec![("external.test".into(), RecordType::A)]);
-    assert_eq!(result.queries[0].name().to_ascii(), name.to_ascii());
-    assert!(!result.queries[0].name().is_fqdn());
+    assert_eq!(result.queries[0].name.to_ascii(), name.to_ascii());
+    assert!(!result.queries[0].name.is_fqdn());
 }
 
 #[tokio::test]
 async fn programmatic_hex_apex_is_nodata_even_without_a_trailing_dot() {
     let (_, mock, _, resolver) = setup();
     let mut request = Message::query();
-    request.queries.push(Query::query(
+    request.queries.push(Query::new(
         Name::from_ascii("HeX.TeSt").unwrap(),
         RecordType::A,
     ));
@@ -833,7 +829,7 @@ async fn txt_fragments_from_separate_records_are_never_concatenated() {
         answer.answers.push(Record::from_rdata(
             owner.clone(),
             60,
-            RData::TXT(TXT::from_bytes(vec![part])),
+            RData::TXT(TXT::new(std::iter::once(part)).unwrap()),
         ));
     }
     mock.set("example.com", RecordType::TXT, answer);
@@ -853,7 +849,7 @@ async fn only_in_class_txt_answers_at_the_expected_owner_are_used() {
     let bad = Record::from_rdata(
         canonical_name("example.com").unwrap(),
         60,
-        RData::TXT(TXT::new(vec!["td1.invalid".into()])),
+        RData::TXT(TXT::try_from("td1.invalid".to_owned()).unwrap()),
     );
     let mut wrong_owner = bad.clone();
     wrong_owner.name = canonical_name("other.example.com").unwrap();
@@ -864,7 +860,7 @@ async fn only_in_class_txt_answers_at_the_expected_owner_are_used() {
     answer.answers.push(Record::from_rdata(
         canonical_name("example.com").unwrap(),
         60,
-        RData::TXT(TXT::new(vec!["v=spf1 -all".into()])),
+        RData::TXT(TXT::try_from("v=spf1 -all".to_owned()).unwrap()),
     ));
     answer.answers.push(txt(
         &config,

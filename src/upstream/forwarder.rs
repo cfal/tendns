@@ -2,14 +2,11 @@ use std::{net::IpAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail, ensure};
 use async_trait::async_trait;
-use hickory_proto::op::{DnsRequest, Message, MessageType, ResponseCode};
-use hickory_resolver::{
-    ConnectionProvider, PoolContext, TlsConfig,
-    config::{ConnectionConfig, ResolverOpts},
-    net::{
-        runtime::TokioRuntimeProvider,
-        xfer::{DnsExchange, DnsHandle, FirstAnswer},
-    },
+use futures_util::StreamExt;
+use hickory_proto::op::{Message, MessageType, ResponseCode};
+use hickory_resolver::net::{
+    ConnectionConfig, ConnectionProvider, DnsRequest, NetworkConfig, NetworkContext,
+    runtime::TokioRuntimeProvider, xfer::DnsRequestSender,
 };
 use tokio::sync::Mutex;
 
@@ -18,7 +15,7 @@ use crate::config::Upstream;
 
 pub struct Forwarder {
     targets: Vec<Target>,
-    context: Arc<PoolContext>,
+    context: NetworkContext,
     runtime: TokioRuntimeProvider,
     timeout: Duration,
 }
@@ -30,22 +27,31 @@ struct Target {
 
 struct Connection {
     config: ConnectionConfig,
-    handle: Mutex<Option<DnsExchange<TokioRuntimeProvider>>>,
+    handle: Mutex<Option<Arc<dyn DnsRequestSender>>>,
 }
 
 impl Forwarder {
     pub fn new(upstreams: &[Upstream], timeout: Duration) -> Result<Self> {
-        Self::with_tls(upstreams, timeout, TlsConfig::new()?)
+        Self::with_tls(
+            upstreams,
+            timeout,
+            hickory_resolver::net::tls::client_config()?,
+        )
     }
 
-    pub fn with_tls(upstreams: &[Upstream], timeout: Duration, tls: TlsConfig) -> Result<Self> {
+    pub fn with_tls(
+        upstreams: &[Upstream],
+        timeout: Duration,
+        tls: rustls::ClientConfig,
+    ) -> Result<Self> {
         ensure!(
             !upstreams.is_empty(),
             "configure at least one upstream to serve DNS"
         );
-        let mut options = ResolverOpts::default();
+        let mut options = NetworkConfig::default();
         options.timeout = timeout;
-        let context = Arc::new(PoolContext::new(options, tls));
+        options.doh_post_only = true;
+        let context = NetworkContext::with_tls(options, tls);
         let mut targets = Vec::new();
         for upstream in upstreams {
             let (ips, configs) = match upstream {
@@ -100,7 +106,7 @@ impl Forwarder {
                 if slot.is_none() {
                     *slot = Some(
                         self.runtime
-                            .new_connection(target.ip, &conn.config, &self.context)?
+                            .connect(target.ip, &conn.config, &self.context)?
                             .await?,
                     );
                 }
@@ -108,8 +114,9 @@ impl Forwarder {
             };
             match handle
                 .send(DnsRequest::from(request.clone()))
-                .first_answer()
+                .next()
                 .await
+                .unwrap_or(Err(hickory_resolver::net::NetError::ConnectionClosed))
             {
                 Ok(response) => break response.into_message(),
                 Err(_) if reused && reconnect => {

@@ -264,11 +264,11 @@ impl Resolver {
     async fn answer_inner(&self, request: Message, deadline: Option<Instant>) -> Result<Message> {
         ensure!(request.queries.len() == 1, "expected one question");
         let question = &request.queries[0];
-        let mut name = question.name().to_lowercase();
+        let mut name = question.name.to_lowercase();
         if self.policy.claims(&name) {
             name.set_fqdn(true);
         }
-        let kind = question.query_type();
+        let kind = question.query_type;
         let mut seen = HashSet::new();
         let mut response = local_response(&request, ResponseCode::NoError);
         let mut synthesized_at = None;
@@ -278,7 +278,7 @@ impl Resolver {
             match self.local(&name, deadline).await? {
                 Local::Forward => {
                     let mut forwarded = request.clone();
-                    forwarded.queries = vec![Query::query(name, kind)];
+                    forwarded.queries = vec![Query::new(name, kind)];
                     let mut result = self.exchange(forwarded, deadline).await?;
                     result.metadata.id = request.metadata.id;
                     result.queries = request.queries.clone();
@@ -508,7 +508,7 @@ impl Resolver {
         query.metadata.recursion_desired = true;
         query
             .queries
-            .push(Query::query(owner.clone(), RecordType::TXT));
+            .push(Query::new(owner.clone(), RecordType::TXT));
         let mut edns = Edns::new();
         edns.set_max_payload(1232);
         query.edns = Some(edns);
@@ -625,7 +625,7 @@ pub(crate) fn collect_publications(
 
 /// Returns a rejection code for unsupported packet requests, or `None`.
 /// Requires opcode Query, exactly one IN question, no AXFR/IXFR, EDNS version
-/// zero, and an empty `Message::signature`. Hickory 0.26.3 populates that field from
+/// zero, and an empty `Message::signature`. Hickory 0.27.0-alpha.1 populates that field from
 /// wire TSIG only with its DNSSEC feature enabled. Neither tendns build enables
 /// it; unless the host's dependency graph does, decoded TSIG stays in additionals,
 /// which this function does not inspect. Does not check the QR bit or reject
@@ -642,8 +642,8 @@ pub fn validate_request(request: &Message) -> Option<ResponseCode> {
         return Some(ResponseCode::Refused);
     }
     let query = &request.queries[0];
-    if query.query_class() != DNSClass::IN
-        || matches!(query.query_type(), RecordType::AXFR | RecordType::IXFR)
+    if query.query_class != DNSClass::IN
+        || matches!(query.query_type, RecordType::AXFR | RecordType::IXFR)
     {
         return Some(ResponseCode::Refused);
     }

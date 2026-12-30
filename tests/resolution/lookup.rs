@@ -251,7 +251,7 @@ async fn missing_invalid_and_expired_publications_never_fall_back() {
                 parent.answers.push(Record::from_rdata(
                     canonical_name("example.com").unwrap(),
                     60,
-                    RData::TXT(TXT::new(vec!["td1.invalid".into()])),
+                    RData::TXT(TXT::try_from("td1.invalid".to_owned()).unwrap()),
                 ));
             }
             "expired" => {

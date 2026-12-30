@@ -2,11 +2,11 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
-use hickory_proto::op::{Header, HeaderCounts, Message, ResponseCode};
+use hickory_proto::op::{Message, ResponseCode};
 use hickory_server::{
     Server,
     net::runtime::Time,
-    server::{Request, RequestHandler, ResponseHandler, ResponseInfo},
+    server::{Request, RequestHandler, ResponseInfo, Tcp, Udp},
     zone_handler::MessageResponseBuilder,
 };
 use tokio::{
@@ -61,11 +61,7 @@ impl Handler {
 
 #[async_trait]
 impl RequestHandler for Handler {
-    async fn handle_request<R: ResponseHandler, T: Time>(
-        &self,
-        request: &Request,
-        mut response_handle: R,
-    ) -> ResponseInfo {
+    async fn handle_request<T: Time>(&self, request: &Request) -> ResponseInfo {
         let response = match Message::from_vec(request.as_slice()) {
             Ok(message) => self.resolve(message).await,
             Err(_) => Message::error_msg(
@@ -93,18 +89,7 @@ impl RequestHandler for Handler {
             std::iter::empty(),
             &response.additionals,
         );
-        response_handle
-            .send_response(message)
-            .await
-            .unwrap_or_else(|_| {
-                let mut metadata = response.metadata;
-                metadata.response_code = ResponseCode::ServFail;
-                Header {
-                    metadata,
-                    counts: HeaderCounts::default(),
-                }
-                .into()
-            })
+        message.encode(request.protocol())
     }
 }
 
@@ -112,7 +97,7 @@ pub async fn serve(config: Config) -> Result<()> {
     let upstream = Arc::new(Forwarder::new(&config.upstreams, config.upstream_timeout)?);
     let resolver = Arc::new(Resolver::new(config.policy, upstream));
     let handler = Handler::new(resolver, config.max_inflight, config.request_timeout);
-    let mut server = Server::new(handler.clone());
+    let mut server = Server::builder(handler.clone()).build();
     // Bind everything before starting listeners, so a partial startup is not advertised.
     let mut sockets = Vec::new();
     let mut http = Vec::new();
@@ -134,8 +119,8 @@ pub async fn serve(config: Config) -> Result<()> {
     }
     let has_dns = !sockets.is_empty();
     for (udp, tcp) in sockets {
-        server.register_socket(udp);
-        server.register_listener(tcp, Duration::from_secs(30), 32);
+        server.register(Udp::new(udp));
+        server.register(Tcp::new(tcp).stream_timeout(Some(Duration::from_secs(30))));
     }
     let (shutdown, receiver) = watch::channel(false);
     let mut http_tasks = JoinSet::new();

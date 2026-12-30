@@ -176,7 +176,7 @@ impl Cloudflare {
                     response.answers.push(Record::from_rdata(
                         parent.clone(),
                         record.ttl,
-                        RData::TXT(TXT::from_bytes(value.chunks(255).collect())),
+                        RData::TXT(TXT::new(value.chunks(255))?),
                     ));
                 }
                 let (publication, _) = collect_publications(
